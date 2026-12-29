@@ -141,14 +141,16 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	public ResponseEntity<ApiResponse<Void>> handleMethodArgumentNotValid(MethodArgumentNotValidException exception) {
-		List<ApiError> errors = exception.getBindingResult().getAllErrors().stream()
-				.map(error -> new ApiError(
-						"VALIDATION_ERROR",
-						error instanceof FieldError fieldError ? fieldError.getField() : null,
-						defaultMessage(error)))
-				.toList();
+		List<ApiError> errors = new ArrayList<>();
+		for (MessageSourceResolvable error : exception.getBindingResult().getAllErrors()) {
+			String field = null;
+			if (error instanceof FieldError) {
+				field = ((FieldError) error).getField();
+			}
+			errors.add(new ApiError("VALIDATION_ERROR", field, defaultMessage(error)));
+		}
 
-		return failure(HttpStatus.BAD_REQUEST, "Request validation failed.", errors);
+		return failure(HttpStatus.BAD_REQUEST, "Request validation failed.", List.copyOf(errors));
 	}
 
 	@ExceptionHandler(HandlerMethodValidationException.class)
@@ -158,26 +160,29 @@ public class GlobalExceptionHandler {
 
 		for (ParameterValidationResult result : exception.getParameterValidationResults()) {
 			String parameterName = parameterName(result.getMethodParameter());
-			result.getResolvableErrors().forEach(error ->
-					errors.add(new ApiError("VALIDATION_ERROR", parameterName, defaultMessage(error))));
+			for (MessageSourceResolvable error : result.getResolvableErrors()) {
+				errors.add(new ApiError("VALIDATION_ERROR", parameterName, defaultMessage(error)));
+			}
 		}
 
-		exception.getCrossParameterValidationResults().forEach(error ->
-				errors.add(new ApiError("VALIDATION_ERROR", null, defaultMessage(error))));
+		for (MessageSourceResolvable error : exception.getCrossParameterValidationResults()) {
+			errors.add(new ApiError("VALIDATION_ERROR", null, defaultMessage(error)));
+		}
 
-		return failure(HttpStatus.BAD_REQUEST, "Request validation failed.", errors);
+		return failure(HttpStatus.BAD_REQUEST, "Request validation failed.", List.copyOf(errors));
 	}
 
 	@ExceptionHandler(ConstraintViolationException.class)
 	public ResponseEntity<ApiResponse<Void>> handleConstraintViolation(ConstraintViolationException exception) {
-		List<ApiError> errors = exception.getConstraintViolations().stream()
-				.map(violation -> new ApiError(
-						"VALIDATION_ERROR",
-						violation.getPropertyPath().toString(),
-						violation.getMessage()))
-				.toList();
+		List<ApiError> errors = new ArrayList<>();
+		for (jakarta.validation.ConstraintViolation<?> violation : exception.getConstraintViolations()) {
+			errors.add(new ApiError(
+					"VALIDATION_ERROR",
+					violation.getPropertyPath().toString(),
+					violation.getMessage()));
+		}
 
-		return failure(HttpStatus.BAD_REQUEST, "Request validation failed.", errors);
+		return failure(HttpStatus.BAD_REQUEST, "Request validation failed.", List.copyOf(errors));
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
