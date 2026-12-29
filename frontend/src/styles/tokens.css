@@ -1,0 +1,78 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  color-scheme: dark;
+
+  /* Charcoal, Gunmetal and Khaki foundation */
+  --bg-canvas: #171717;
+  --bg-surface: #222222;
+  --bg-subtle: #292929;
+  --bg-elevated: #303030;
+  --bg-inset: #1d1d1d;
+
+  --border-hairline: #3a3a3a;
+  --border-strong: #4a4a4a;
+
+  --text-primary: #fffffc;
+  --text-secondary: #beb7a4;
+  --text-muted: #969187;
+
+  /* Wisteria Blue interaction accent */
+  --accent-primary: #80a4ed;
+  --accent-hover: color-mix(in srgb, var(--accent-primary) 84%, var(--text-primary));
+  --accent-focus: #80a4ed;
+  --accent-container: rgba(128, 164, 237, 0.15);
+  --nav-active: rgba(128, 164, 237, 0.12);
+  --nav-active-border: rgba(128, 164, 237, 0.3);
+
+  --accent-info: #75b9ad;
+  --accent-warning: #d6ae72;
+  --accent-success: #91b88b;
+  --accent-danger: #c98f91;
+
+  --info-bg: rgba(117, 185, 173, 0.1);
+  --info-border: rgba(117, 185, 173, 0.3);
+  --info-text: #75b9ad;
+
+  --danger-bg: rgba(201, 143, 145, 0.12);
+  --danger-border: rgba(201, 143, 145, 0.3);
+  --danger-text: #c98f91;
+
+  --success-bg: rgba(145, 184, 139, 0.12);
+  --success-border: rgba(145, 184, 139, 0.3);
+  --success-text: #91b88b;
+
+  --warning-bg: rgba(214, 174, 114, 0.12);
+  --warning-border: rgba(214, 174, 114, 0.3);
+  --warning-text: #d6ae72;
+
+  /* Source viewer syntax colors, independent of the application palette */
+  --code-bg: #1e1e1e;
+  --code-gutter: #1e1e1e;
+  --code-gutter-border: #333333;
+  --code-gutter-text: #858585;
+  --code-line-highlight: rgba(86, 156, 214, 0.12);
+  --code-line-gutter-highlight: color-mix(in srgb, var(--code-bg) 82%, var(--code-keyword));
+  --code-text: #d4d4d4;
+  --code-keyword: #569cd6;
+  --code-string: #ce9178;
+  --code-comment: #6a9955;
+  --code-number: #b5cea8;
+  --code-annotation: #dcdcaa;
+  --code-type: #4ec9b0;
+  --code-method: #dcdcaa;
+  --code-variable: #9cdcfe;
+  --code-operator: #d4d4d4;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Subtle, restrained neumorphic depth */
+  --nm-surface: -2px -2px 6px rgba(255, 255, 255, 0.015), 4px 4px 10px rgba(0, 0, 0, 0.45);
+  --nm-inset: inset 2px 2px 5px rgba(0, 0, 0, 0.5), inset -1px -1px 3px rgba(255, 255, 255, 0.015);
+}
