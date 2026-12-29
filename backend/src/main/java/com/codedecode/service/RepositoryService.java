@@ -98,9 +98,11 @@ public class RepositoryService {
 
 	private static boolean isRepositoryUniqueViolation(Throwable exception) {
 		for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
-			if (cause instanceof ConstraintViolationException violation
-					&& REPOSITORY_UNIQUE_CONSTRAINT.equals(violation.getConstraintName())) {
-				return true;
+			if (cause instanceof ConstraintViolationException) {
+				ConstraintViolationException violation = (ConstraintViolationException) cause;
+				if (REPOSITORY_UNIQUE_CONSTRAINT.equals(violation.getConstraintName())) {
+					return true;
+				}
 			}
 		}
 		return false;

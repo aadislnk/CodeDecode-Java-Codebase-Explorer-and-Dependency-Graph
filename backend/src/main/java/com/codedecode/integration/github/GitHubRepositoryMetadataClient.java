@@ -115,8 +115,11 @@ public class GitHubRepositoryMetadataClient {
 	}
 
 	private static boolean isRateLimited(HttpResponse<String> response) {
-		return response.headers().firstValue("X-RateLimit-Remaining").map("0"::equals).orElse(false)
-				|| response.headers().firstValue("Retry-After").isPresent();
+		String remainingRequests = response.headers().firstValue("X-RateLimit-Remaining").orElse(null);
+		if ("0".equals(remainingRequests)) {
+			return true;
+		}
+		return response.headers().firstValue("Retry-After").isPresent();
 	}
 
 	private static String textOrNull(JsonNode root, String fieldName) {
