@@ -1,0 +1,2 @@
+frontend/**/*.js -linguist-generated -linguist-vendored
+frontend/**/*.jsx -linguist-generated -linguist-vendored
