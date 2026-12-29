@@ -1,6 +1,6 @@
 # CodeDecode Project Documentation
 
-> **Scope and evidence.** This guide describes the repository as inspected on 2026-12-06. Implementation statements come from source, configuration, and Flyway migrations. Architectural rationale marked **Analysis** is an interpretation, not a claim about the authors' historical decision process. No application source, configuration, database, or pre-existing documentation was changed to prepare this file. The worktree already contained unrelated staged/unstaged/untracked changes and removed documentation before this file was added; those were left untouched.
+> **Scope and evidence.** This guide describes the repository as inspected on 2026-12-06. Implementation statements come from source, configuration, and Flyway migrations. Architectural rationale marked **Analysis** is an interpretation, not a claim about the authors' historical decision process. This documentation audit changed only this existing document; application source, configuration, and migrations were not modified.
 
 ## 1. Project at a glance
 
@@ -253,8 +253,8 @@ All paths below are relative to the backend origin (default port 8080). Unless m
 | `POST /api/repositories` | `AddRepositoryRequest` with GitHub URL | 201, `RepositoryResponse` |
 | `GET /api/repositories` | List current user's repositories | 200, repository list |
 | `GET /api/repositories/{repositoryId}` | Owned repository detail | 200, `RepositoryResponse` |
-| `DELETE /api/repositories/{repositoryId}` | Delete an owned repository and cascading data | 204 |
-| `POST /api/repositories/{repositoryId}/jobs` | Create repository-index job | 202, `IndexingJobResponse` |
+| `DELETE /api/repositories/{repositoryId}` | Delete an owned repository and cascading data | **200 OK**, success envelope with `data: null` |
+| `POST /api/repositories/{repositoryId}/jobs` | Create repository-index job | **201 Created**, `IndexingJobResponse` |
 | `GET /api/repositories/{repositoryId}/jobs` | List jobs for owned repository | 200, job list |
 | `GET /api/jobs/{jobId}` | Read owned job status/result/error | 200, `IndexingJobResponse` |
 | `POST /api/jobs/{jobId}/cancel` | Cancel only queued/retry-wait jobs | 200, updated job |
@@ -271,6 +271,23 @@ All paths below are relative to the backend origin (default port 8080). Unless m
 | `GET /api/repositories/{repositoryId}/conversations` | List owned repo conversations | 200, conversation list |
 | `GET /api/conversations/{conversationId}` | Conversation plus messages | 200, detail response |
 | `POST /api/conversations/{conversationId}/messages` | `SubmitQuestionRequest`; persists user message and queues QA job | 202, question/job status response |
+
+### Request contracts, response envelope, and error mapping
+
+Request records define these validated JSON properties:
+
+| Request DTO | Fields and verified constraints |
+|---|---|
+| `RegisterRequest` | `email`: nonblank, valid email, at most 254 chars; `displayName`: nonblank, at most 100 chars; `password`: nonblank, 8–72 chars |
+| `LoginRequest` | `email`: nonblank, valid email, at most 254 chars; `password`: nonblank, at most 72 chars |
+| `AddRepositoryRequest` | `repositoryUrl`: nonblank, at most 2048 chars; URL shape is then checked by `GitHubRepositoryUrlValidator` |
+| `SemanticSearchRequest` | `query`: nonblank, at most 1000 chars; optional `topK` 1–50, `minSimilarity` -1.0–1.0, `chunkTypes` string set and `sourceFileId` UUID |
+| `CreateConversationRequest` | Optional body; optional `title` at most 200 chars |
+| `SubmitQuestionRequest` | `question`: nonblank, at most 4000 chars |
+
+A success response always contains `success`, `message`, `data`, `timestamp`, and `errors` (empty on success). A failure has `success: false`, `data: null`, timestamp, and one or more `{code, field, message}` error objects. `GlobalExceptionHandler` maps DTO/query validation and malformed bodies to 400; missing resources to 404; duplicate email/repository, invalid job state, and duplicate active indexing to 409; invalid credentials to 401; GitHub API unavailability/rate limit to 503; and unexpected exceptions to a generic 500 while logging the exception. Spring Security authentication failures may be handled by the security entry point as well; inspect `SecurityConfig` when changing that behavior.
+
+A status correction matters for clients: repository-index job creation returns **201**, while semantic-search and question submission return **202**. Repository deletion returns **200** with the normal success envelope and null data, not 204. These are the concrete `ResponseEntity` choices in the controllers.
 
 Controller source is the definitive URL authority: `SearchController` has base `/api/repositories/{repositoryId}/search`; `SourceCodeController` has base `/api/repositories/{repositoryId}`; `DependencyGraphController` has base `/api/repositories/{repositoryId}/dependency-graph`. File-source retrieval also accepts optional `startLine` and `endLine`. There is no synchronous endpoint in this inventory that directly waits for indexing, search inference, or Gemini generation.
 
@@ -315,6 +332,28 @@ erDiagram
 Key design details: application identifiers are UUIDs; timestamps are `timestamptz`; structured job payloads/results and message citations use JSONB; modifier sets use text arrays; vectors use pgvector `vector`. Composite `(id, repository_id)` unique keys and composite foreign keys prevent many cross-repository references. Repository deletion cascades into its indexed content, jobs, and conversations. A dependency target can be null to retain an unresolved target name. `code_embeddings` is unique per chunk/model and checks that declared dimension equals `vector_dims(embedding)`.
 
 Important indexes include owner/repository lookup, jobs by repository and availability, expired processing leases, partial idempotency key uniqueness, classes by repository/name, source file revision/path uniqueness, dependency source/target, messages by conversation/order, and embedding repository/model. The migrations show a regular B-tree index for repository/model, but no approximate-nearest-neighbor HNSW/IVFFlat index. Therefore the exact vector query may scan/filter more data as repositories grow; actual query plan depends on workload and PostgreSQL settings.
+
+### Column-level schema reference
+
+Types and nullability below reflect Flyway DDL. PK, FK, UQ, and CK mean primary key, foreign key, unique constraint, and check constraint. UUID IDs default to `gen_random_uuid()` unless noted; timestamps default to `now()`.
+
+| Table | Columns and key constraints |
+|---|---|
+| `users` (V1, V4) | `id uuid PK`; `email text NOT NULL`; `display_name text NOT NULL`; `created_at`, `updated_at timestamptz NOT NULL`; `password_hash text NULL` (V4). Lowercased email has a unique index; email/name cannot be blank; optional hash cannot be blank. |
+| `repositories` (V1) | `id uuid PK`; `owner_user_id uuid NOT NULL FK users ON DELETE CASCADE`; `name`, `full_name`, `clone_url text NOT NULL`; `default_branch`, `last_indexed_revision text NULL`; `created_at`, `updated_at timestamptz NOT NULL`. `(id,owner_user_id)` unique; `(owner_user_id,full_name)` unique; names/URL nonblank. |
+| `indexing_jobs` (V1, V6) | `id uuid PK`; `repository_id uuid NOT NULL FK repositories ON DELETE CASCADE`; `job_type`, `status text NOT NULL`; `payload jsonb NOT NULL` default `{}`; `result jsonb NULL` (V6); `idempotency_key text NULL`; `attempt_count integer NOT NULL` default 0; `max_attempts integer NOT NULL` default 5; `available_at timestamptz NOT NULL`; `claimed_by text`, `claim_token uuid`, `lease_expires_at timestamptz`, `last_error text` nullable; `created_at`, `updated_at timestamptz NOT NULL`; `started_at`, `completed_at timestamptz NULL`. Type/status, object JSON, attempts, and nonblank idempotency key are checked; partial unique `(repository_id,idempotency_key)` when key exists. |
+| `source_files` (V2) | `id uuid PK`; `repository_id uuid NOT NULL FK repositories ON DELETE CASCADE`; `revision`, `path text NOT NULL`; `content_hash text`, `language text`, `size_bytes bigint` nullable; `created_at`, `updated_at timestamptz NOT NULL`; `package_id uuid NULL`, composite FK `(package_id,repository_id)` to package with package ID set null on package deletion. Unique `(repository_id,revision,path)` and `(id,repository_id)`; revision/path nonblank, size nonnegative when present. |
+| `java_packages` (V2) | `id uuid PK`; `repository_id uuid NOT NULL FK repositories ON DELETE CASCADE`; `package_name text NOT NULL`; `created_at timestamptz NOT NULL`; unique `(repository_id,package_name)` and `(id,repository_id)`. |
+| `classes` (V2) | `id uuid PK`; `repository_id`, `source_file_id uuid NOT NULL`, composite FK to file/repository with cascade; `qualified_name`, `simple_name`, `kind text NOT NULL`; `modifiers text[] NOT NULL` default empty; `super_class_name text NULL`; `start_line`, `end_line integer NULL`; `created_at timestamptz NOT NULL`. Unique source-file/qualified-name and `(id,repository_id)`; kind is class/interface/enum/record/annotation; names nonblank and line bounds positive/ordered. |
+| `class_members` (V2) | `id uuid PK`; `repository_id`, `class_id uuid NOT NULL`, composite FK to class/repository with cascade; `member_kind`, `name`, `signature text NOT NULL`; `field_type`, `return_type text NULL`; `parameters jsonb NOT NULL` default `[]`; `modifiers text[] NOT NULL` default empty; `start_line`, `end_line integer NULL`; `created_at timestamptz NOT NULL`. Unique `(class_id,member_kind,signature)`; kind method/field/constructor; parameters array; fields require field_type; names/signature nonblank; line bounds checked. |
+| `class_dependencies` (V2) | `id uuid PK`; `repository_id`, `source_class_id uuid NOT NULL`, composite FK to class/repository with cascade; `target_class_id uuid NULL`, composite FK with target ID set null; `target_qualified_name`, `dependency_kind text NOT NULL`; `created_at timestamptz NOT NULL`. Unique `(source_class_id,target_qualified_name,dependency_kind)`; target nonblank; kind constrained to V2 values. |
+| `code_chunks` (V2) | `id uuid PK`; `repository_id`, `source_file_id uuid NOT NULL`, composite FK to file/repository with cascade; `class_id uuid NULL`, composite FK to class/repository with cascade; `chunk_index integer NOT NULL`; `content text NOT NULL`; `content_hash text NULL`; `start_line`, `end_line integer NULL`; `metadata jsonb NOT NULL` default `{}`; `created_at timestamptz NOT NULL`. Unique `(source_file_id,chunk_index)` and `(id,repository_id)`; nonnegative index, nonblank content, object metadata, valid line range. |
+| `code_embeddings` (V2) | `id uuid PK`; `repository_id`, `code_chunk_id uuid NOT NULL`, composite FK to chunk/repository with cascade; `embedding_model text NOT NULL`; `embedding_dimension smallint NOT NULL`; `embedding vector NOT NULL`; `created_at timestamptz NOT NULL`. Unique `(code_chunk_id,embedding_model)`; model nonblank; dimension 1–16000 and equal to `vector_dims(embedding)`. |
+| `source_file_contents` (V5) | `source_file_id uuid PK`; `repository_id uuid NOT NULL`; composite FK to file/repository with cascade; `content`, `content_hash text NOT NULL`; `created_at`, `updated_at timestamptz NOT NULL`; hash nonblank. Primary key makes this one-to-one with a source file. |
+| `conversations` (V3) | `id uuid PK`; `owner_user_id`, `repository_id uuid NOT NULL`; owner FK to user cascades; composite repository/owner FK cascades; `title text NULL`; `created_at`, `updated_at timestamptz NOT NULL`; `(id,repository_id)` unique. |
+| `messages` (V3) | `id uuid PK`; `conversation_id uuid NOT NULL FK conversations ON DELETE CASCADE`; `message_index integer NOT NULL`; `role`, `content text NOT NULL`; `citations jsonb NOT NULL` default `[]`; `job_id uuid NULL FK indexing_jobs ON DELETE SET NULL`; `created_at timestamptz NOT NULL`. Unique `(conversation_id,message_index)` and nullable `job_id`; nonnegative index, role user/assistant/system, nonblank content, citations array, linked job requires assistant role. |
+
+The migration DDL does not add triggers for automatically changing `updated_at`; services and worker SQL set it on paths that update those columns. Do not assume every update refreshes it without checking the corresponding code.
 
 ### Table ownership and operations
 
@@ -488,6 +527,18 @@ sequenceDiagram
 Provider failures are mapped into authentication, rate-limit, timeout, response and retryable provider errors in `gemini_client.py`/`llm_client.py`. Search or LLM outages therefore affect queued job completion rather than blocking the original API request. The exact citation schema and prompt policy live in `rag/citations.py`, `rag/context.py`, and `rag/prompt.py`; conversation/message response DTOs define what the UI receives.
 
 ## 15. End-to-end feature traces
+
+### Authentication and account creation traces
+
+**Registration:** `RegisterPage` submits through `AuthContext.register()` -> `api/auth.js` -> `POST /api/auth/register`. `AuthController.register()` validates `RegisterRequest` and calls `AuthService.register()`. The service trims/lowercases email, rejects the reserved demo email or an existing account, BCrypt-hashes the password, `saveAndFlush`es `UserEntity`, and translates a unique-index race into `EmailAlreadyRegisteredException` (409). `JwtService` creates the bearer token; the controller returns 201 and `AuthResponse`. `AuthContext.applyAuthResponse()` stores the session using `utils/storage.js`, updates React auth state, and route guards render the protected dashboard. Validation errors return 400.
+
+**Login:** `LoginPage` calls `AuthContext.login()` -> `api/auth.js` -> `POST /api/auth/login` -> `AuthController.login()` -> `AuthService.login()`. The service normalizes email and delegates password verification to Spring `AuthenticationManager` and its configured user-details/password encoder chain. A valid principal becomes a JWT response. Bad credentials or unknown username become the same `InvalidCredentialsException` (401). On success the frontend stores the token and protected routes render; the server creates no session.
+
+**Demo login:** the auth context calls public `POST /api/auth/demo`. `AuthService.loginAsDemoUser()` creates or finds a fixed demo user, using an encoded random password when creating it, creates the public sample repository record if absent, and returns a token. Thus this endpoint can mutate the database on a login request.
+
+### Delete a repository
+
+`DashboardPage` -> `DeleteRepositoryDialog` -> `api/repositories.js` sends `DELETE /api/repositories/{repositoryId}`. `RepositoryController.deleteRepository()` calls `RepositoryService.deleteRepository()`, which uses `ResourceOwnershipService.requireOwnedRepository()` before deleting through `CodeRepositoryRepository`. PostgreSQL cascades deletion from `repositories` into jobs, source/index rows, conversations and messages through declared foreign keys. The API returns 200 with the standard success envelope and null data. The dashboard refreshes its repository list and removes the card. A foreign user's or missing repository is reported as not found by the ownership helper.
 
 ### Add and index a repository
 
