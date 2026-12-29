@@ -1,0 +1,61 @@
+.hljs {
+  color: var(--code-text);
+  background: transparent;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--code-comment);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-template-tag {
+  color: var(--code-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--code-number);
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-meta .hljs-keyword {
+  color: var(--code-keyword);
+}
+
+.hljs-meta,
+.hljs-doctag {
+  color: var(--code-annotation);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-title.class_,
+.hljs-title.class,
+.hljs-class .hljs-title {
+  color: var(--code-type);
+}
+
+.hljs-title.function_,
+.hljs-title.function,
+.hljs-function .hljs-title,
+.hljs-title.call_ {
+  color: var(--code-method);
+}
+
+.hljs-variable,
+.hljs-params,
+.hljs-property,
+.hljs-attr,
+.hljs-template-variable {
+  color: var(--code-variable);
+}
+
+.hljs-operator,
+.hljs-punctuation {
+  color: var(--code-operator);
+}
