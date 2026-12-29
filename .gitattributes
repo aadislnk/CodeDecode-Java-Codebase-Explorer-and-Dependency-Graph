@@ -1,2 +1,4 @@
+frontend/**/*.js linguist-detectable
+frontend/**/*.jsx linguist-detectable
 frontend/**/*.js -linguist-generated -linguist-vendored
 frontend/**/*.jsx -linguist-generated -linguist-vendored
