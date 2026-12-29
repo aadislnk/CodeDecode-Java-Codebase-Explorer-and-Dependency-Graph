@@ -11,10 +11,16 @@ public class CurrentUserService {
 
 	public UUID getCurrentUserId() {
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-		if (authentication == null
-				|| !authentication.isAuthenticated()
-				|| !(authentication.getPrincipal() instanceof AuthenticatedUserPrincipal principal)
-				|| principal.getUserId() == null) {
+		if (authentication == null || !authentication.isAuthenticated()) {
+			throw new AuthenticationCredentialsNotFoundException("Authentication is required.");
+		}
+
+		Object principalObject = authentication.getPrincipal();
+		if (!(principalObject instanceof AuthenticatedUserPrincipal)) {
+			throw new AuthenticationCredentialsNotFoundException("Authentication is required.");
+		}
+		AuthenticatedUserPrincipal principal = (AuthenticatedUserPrincipal) principalObject;
+		if (principal.getUserId() == null) {
 			throw new AuthenticationCredentialsNotFoundException("Authentication is required.");
 		}
 		return principal.getUserId();

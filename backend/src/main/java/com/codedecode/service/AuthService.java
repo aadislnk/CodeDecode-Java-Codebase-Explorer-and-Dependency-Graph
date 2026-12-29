@@ -53,11 +53,13 @@ public class AuthService {
 
 	@Transactional
 	public AuthResponse loginAsDemoUser() {
-		UserEntity user = userRepository.findByEmailIgnoreCase(DEMO_EMAIL).orElseGet(() ->
-				userRepository.save(new UserEntity(
-						DEMO_EMAIL,
-						DEMO_NAME,
-						passwordEncoder.encode(UUID.randomUUID().toString()))));
+		UserEntity user = userRepository.findByEmailIgnoreCase(DEMO_EMAIL).orElse(null);
+		if (user == null) {
+			user = userRepository.save(new UserEntity(
+					DEMO_EMAIL,
+					DEMO_NAME,
+					passwordEncoder.encode(UUID.randomUUID().toString())));
+		}
 
 		if (codeRepositoryRepository.findByOwner_IdAndFullName(user.getId(), DEMO_REPOSITORY).isEmpty()) {
 			CodeRepository sampleRepository = new CodeRepository(
@@ -101,9 +103,14 @@ public class AuthService {
 					UsernamePasswordAuthenticationToken.unauthenticated(
 							normalizeEmail(request.email()),
 							request.password()));
-			if (!(authentication.getPrincipal() instanceof AuthenticatedUserPrincipal user)) {
-				throw new IllegalStateException("Authentication returned an unexpected principal type.");
+
+			Object principal = authentication.getPrincipal();
+			if (!(principal instanceof AuthenticatedUserPrincipal)) {
+				throw new IllegalStateException("Unexpected principal type.");
 			}
+			AuthenticatedUserPrincipal user =
+					(AuthenticatedUserPrincipal) principal;
+
 			return createAuthResponse(user.getUserId(), user.getEmail(), user.getDisplayName());
 		} catch (BadCredentialsException | UsernameNotFoundException exception) {
 			throw new InvalidCredentialsException();
@@ -125,9 +132,11 @@ public class AuthService {
 
 	private static boolean isEmailUniqueViolation(Throwable exception) {
 		for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
-			if (cause instanceof ConstraintViolationException violation
-					&& EMAIL_UNIQUE_INDEX.equals(violation.getConstraintName())) {
-				return true;
+			if (cause instanceof ConstraintViolationException) {
+				ConstraintViolationException violation = (ConstraintViolationException) cause;
+				if (EMAIL_UNIQUE_INDEX.equals(violation.getConstraintName())) {
+					return true;
+				}
 			}
 		}
 		return false;

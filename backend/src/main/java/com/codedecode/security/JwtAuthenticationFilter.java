@@ -39,33 +39,41 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
 		if (SecurityContextHolder.getContext().getAuthentication() == null) {
 			String token = authorizationHeader.substring(7).trim();
-			try {
-				Claims claims = jwtService.extractClaims(token);
-				String email = claims.getSubject();
-				String userIdClaim = claims.get("userId", String.class);
-				if (StringUtils.hasText(email) && StringUtils.hasText(userIdClaim)) {
-					UUID tokenUserId = UUID.fromString(userIdClaim);
-					AuthenticatedUserPrincipal user = (AuthenticatedUserPrincipal) userDetailsService
-							.loadUserByUsername(email);
-
-					if (jwtService.isTokenValid(claims, user.getUserId(), user.getEmail())
-							&& tokenUserId.equals(user.getUserId())) {
-						UsernamePasswordAuthenticationToken authentication =
-								UsernamePasswordAuthenticationToken.authenticated(
-										user,
-										null,
-										user.getAuthorities());
-						authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-						SecurityContext context = SecurityContextHolder.createEmptyContext();
-						context.setAuthentication(authentication);
-						SecurityContextHolder.setContext(context);
-					}
-				}
-			} catch (JwtException | IllegalArgumentException | AuthenticationException exception) {
-				SecurityContextHolder.clearContext();
-			}
+			authenticateToken(token, request);
 		}
 
 		filterChain.doFilter(request, response);
+	}
+
+	private void authenticateToken(String token, HttpServletRequest request) {
+		try {
+			Claims claims = jwtService.extractClaims(token);
+			String email = claims.getSubject();
+			String userIdClaim = claims.get("userId", String.class);
+			if (!StringUtils.hasText(email) || !StringUtils.hasText(userIdClaim)) {
+				return;
+			}
+
+			UUID tokenUserId = UUID.fromString(userIdClaim);
+			AuthenticatedUserPrincipal user = (AuthenticatedUserPrincipal) userDetailsService
+					.loadUserByUsername(email);
+			if (!jwtService.isTokenValid(claims, user.getUserId(), user.getEmail())
+					|| !tokenUserId.equals(user.getUserId())) {
+				return;
+			}
+
+			UsernamePasswordAuthenticationToken authentication =
+					UsernamePasswordAuthenticationToken.authenticated(
+							user,
+							null,
+							user.getAuthorities());
+			authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+
+			SecurityContext context = SecurityContextHolder.createEmptyContext();
+			context.setAuthentication(authentication);
+			SecurityContextHolder.setContext(context);
+		} catch (JwtException | IllegalArgumentException | AuthenticationException exception) {
+			SecurityContextHolder.clearContext();
+		}
 	}
 }

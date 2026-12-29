@@ -2,6 +2,7 @@ package com.codedecode.config;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import com.codedecode.dto.ApiError;
 import com.codedecode.dto.ApiResponse;
@@ -40,10 +41,14 @@ public class SecurityConfig {
 			ObjectMapper objectMapper,
 			@Value("${app.cors.allowed-origins:http://localhost:5173}") List<String> allowedOrigins) {
 		this.objectMapper = objectMapper;
-		this.allowedOrigins = allowedOrigins.stream()
-				.map(String::trim)
-				.filter(origin -> !origin.isEmpty() && !"*".equals(origin))
-				.toList();
+		List<String> normalizedOrigins = new ArrayList<>();
+		for (String origin : allowedOrigins) {
+			String trimmedOrigin = origin.trim();
+			if (!trimmedOrigin.isEmpty() && !"*".equals(trimmedOrigin)) {
+				normalizedOrigins.add(trimmedOrigin);
+			}
+		}
+		this.allowedOrigins = List.copyOf(normalizedOrigins);
 	}
 
 	@Bean
